@@ -7,7 +7,6 @@ import { useForm } from 'react-hook-form';
 import type { ContractFormValues, ContractSection } from '../../src/features/contracts/types.ts';
 import {
   buildContractDefaultValues,
-  getMissingContractEvidence,
   getMissingContractSubsections,
   normalizeContractRoleFields,
 } from '../../src/features/contracts/types.ts';
@@ -355,31 +354,6 @@ describe('SPEC-12 guarantor subsections', () => {
         {},
       ],
     })).toEqual([{ collection: 'garantes', itemIndex: 2 }]);
-  });
-
-  it('requires at least one evidence file across both receivers for each guarantor', () => {
-    const schema = { sections: [guarantorSection] };
-    const receipt = new File(['receipt'], 'recibo.pdf', { type: 'application/pdf' });
-    const property = new File(['deed'], 'titulo.png', { type: 'image/png' });
-
-    expect(getMissingContractEvidence(schema, {
-      garantes: [{}, { recibo_sueldo_files: [] }],
-    })).toEqual([
-      { collection: 'garantes', itemIndex: 0 },
-      { collection: 'garantes', itemIndex: 1 },
-    ]);
-    expect(getMissingContractEvidence(schema, {
-      garantes: [{ recibo_sueldo_files: [receipt] }],
-    })).toEqual([]);
-    expect(getMissingContractEvidence(schema, {
-      garantes: [{ garantia_propietaria_files: [property] }],
-    })).toEqual([]);
-    expect(getMissingContractEvidence(schema, {
-      garantes: [{
-        recibo_sueldo_files: [receipt],
-        garantia_propietaria_files: [property],
-      }],
-    })).toEqual([]);
   });
 
   it('retains stable evidence arrays while normalizing guarantor payloads', () => {

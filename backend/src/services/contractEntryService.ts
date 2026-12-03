@@ -227,13 +227,13 @@ export async function submitContractEntryRole(
     fields: input.fields,
   }, environment);
   if (!validation.success) throw new ContractRoleValidationError(validation.errors);
-  if (input.role === 'client') {
+  const evidenceTargets = input.role === 'client'
+    ? collectContractEvidenceReferences(validation.fields)
+    : [];
+  if (evidenceTargets.length > 0) {
     const evidenceErrors = await (
       dependencies.verifyEvidenceReferences ?? verifyContractEvidenceReferences
-    )(
-      collectContractEvidenceReferences(validation.fields),
-      environment,
-    );
+    )(evidenceTargets, environment);
     if (evidenceErrors.length > 0) throw new ContractRoleValidationError(evidenceErrors);
   }
 

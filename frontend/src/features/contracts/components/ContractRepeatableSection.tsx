@@ -203,6 +203,7 @@ function ContractDniUploadControl({
         id={inputId}
         type="file"
         accept={ACCEPTED_DNI_TYPES.join(',')}
+        aria-describedby={`${inputId}-help`}
         disabled={pending}
         onChange={(event) => {
           void selectFile(event.target.files?.[0]);
@@ -210,8 +211,8 @@ function ContractDniUploadControl({
         }}
         className="sr-only"
       />
-      <p className="mt-2 text-xs text-slate-500">
-        Subir DNI — {definition.slot === 'front' ? 'Frontal' : 'Dorso'} (ej. 12.345.678) · Obligatorio · JPG, PNG o PDF · Máximo 10 MB
+      <p id={`${inputId}-help`} className="mt-2 text-xs text-slate-500">
+        {definition.required ? 'Obligatorio' : 'Opcional'} · JPG, PNG o PDF · Máximo 10 MB
       </p>
       <p className="mt-2 text-xs text-slate-500" role="status" aria-live="polite">
         {pending ? 'Subiendo…' : reference ? `Cargado: ${reference.originalName}` : 'Sin imagen cargada'}
@@ -426,7 +427,7 @@ export function ContractRepeatableSection({
                       )?.message?.toString()}
                       idPrefix={`${repeatable.name}-${index}`}
                       onFilesChange={(next) => {
-                        form.clearErrors(`${repeatable.name}.${index}._files`);
+                        form.clearErrors(fieldPath);
                         form.setValue(fieldPath, next, {
                           shouldDirty: true,
                           shouldValidate: false,
@@ -450,19 +451,6 @@ export function ContractRepeatableSection({
               return subsectionError?.message ? (
                 <p className="mt-4 text-sm text-red-400" role="alert">
                   {String(subsectionError.message)}
-                </p>
-              ) : null;
-            })()}
-            {(() => {
-              const evidenceError = nestedFieldError(
-                form.formState.errors,
-                repeatable.name,
-                index,
-                '_files',
-              );
-              return evidenceError?.message ? (
-                <p className="mt-4 text-sm text-red-400" role="alert">
-                  {String(evidenceError.message)}
                 </p>
               ) : null;
             })()}

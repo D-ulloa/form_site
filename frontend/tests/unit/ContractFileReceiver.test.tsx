@@ -64,7 +64,7 @@ describe('SPEC-14 contract evidence file receiver', () => {
     expect(input.accept).toBe(definition.acceptedMimeTypes.join(','));
     expect(input.className).toContain('sr-only');
     expect(screen.getByText('Seleccionar archivos')).toBeTruthy();
-    expect(screen.getByText('Hasta 2 archivos — PDF, JPG, PNG')).toBeTruthy();
+    expect(screen.getByText('Opcional · Hasta 2 archivos · PDF, JPG, PNG')).toBeTruthy();
     expect(screen.queryByText('También se aceptan archivos BMP y TIFF.')).toBeNull();
   });
 

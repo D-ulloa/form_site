@@ -240,13 +240,13 @@ export function getContractRoleSchema(
                   name: 'tenant_dni_front_image',
                   label: 'Frente DNI',
                   slot: 'front',
-                  required: true,
+                  required: false,
                 },
                 {
                   name: 'tenant_dni_back_image',
                   label: 'Dorso DNI',
                   slot: 'back',
-                  required: true,
+                  required: false,
                 },
               ] as const,
             }
@@ -264,13 +264,13 @@ export function getContractRoleSchema(
                   name: 'guarantor_dni_front_image',
                   label: 'Frente DNI',
                   slot: 'front',
-                  required: true,
+                  required: false,
                 },
                 {
                   name: 'guarantor_dni_back_image',
                   label: 'Dorso DNI',
                   slot: 'back',
-                  required: true,
+                  required: false,
                 },
               ] as const,
               subsections: [

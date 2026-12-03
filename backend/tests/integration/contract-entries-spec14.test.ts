@@ -249,10 +249,6 @@ test('SPEC-14 validation enforces each receiver and each repeated guarantor inde
     readonly path: string;
   }[] = [
     {
-      fields: validClientFields([{ guarantor_company: 'Empresa SA' }]),
-      path: 'fields.garantes.0._files',
-    },
-    {
       fields: validClientFields([{
         guarantor_company: 'Empresa SA',
         recibo_sueldo_files: [
@@ -335,19 +331,14 @@ test('SPEC-14 validation enforces each receiver and each repeated guarantor inde
     }
   }
 
-  const secondGuarantorMissing = validate(validClientFields([
+  const secondGuarantorWithoutFiles = validate(validClientFields([
     {
       guarantor_company: 'Empresa Uno',
       recibo_sueldo_files: [evidenceReference('recibo_sueldo_files')],
     },
     { guarantor_company: 'Empresa Dos' },
   ]));
-  assert.equal(secondGuarantorMissing.success, false);
-  if (!secondGuarantorMissing.success) {
-    assert.ok(secondGuarantorMissing.errors.some(
-      (error) => error.path === 'fields.garantes.1._files',
-    ));
-  }
+  assert.equal(secondGuarantorWithoutFiles.success, true);
 
   const evidenceDoesNotReplaceSpec12ScalarData = validate(validClientFields([{
     recibo_sueldo_files: [evidenceReference('recibo_sueldo_files')],
@@ -1183,13 +1174,13 @@ test('SPEC-14 integration: client evidence flows from schema and presign to veri
           guarantor_company: 'Empresa Uno',
           recibo_sueldo_files: [evidenceReference('recibo_sueldo_files')],
         },
-        { guarantor_company: 'Empresa Dos' },
+        {},
       ]),
     });
   assert.equal(incompleteResponse.status, 400);
   assert.equal(incompleteResponse.body.error, 'VALIDATION_FAILED');
   assert.ok(incompleteResponse.body.errors.some(
-    (error: { field?: string }) => error.field === 'garantes.1._files',
+    (error: { field?: string }) => error.field === 'garantes.1._subsections',
   ));
   assert.equal(verificationCalls, 0);
   assert.equal(saveCalls, 0);

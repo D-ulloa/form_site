@@ -36,7 +36,6 @@ Contract Generation values:
 - `CONTRACT_SUBMISSION_RATE_WINDOW_MS` — window shared by those independent counters (default `900000`).
 - `CONTRACT_DNI_STORAGE_BUCKET` — private Supabase Storage bucket for SPEC-11 DNI files (default `contract-dni`).
 - `CONTRACT_DNI_MAX_IMAGE_BYTES` — maximum size of one DNI image (default `10485760`, 10 MB). Keep this aligned with the bucket object limit.
-- `CONTRACT_DNI_UPLOADS_REQUIRED` — set to `true` to require both Frontal and Dorso DNI uploads for every visible DNI receiver; production environments enforce this policy regardless of the variable.
 - `CONTRACT_EVIDENCE_STORAGE_BUCKET` — separate private Supabase Storage bucket for SPEC-14 guarantor evidence (default `contract-evidence`).
 - `CONTRACT_EVIDENCE_MAX_FILE_BYTES` — maximum size of one salary-receipt or property-guarantee file (default `10485760`, 10 MB). Keep this aligned with the evidence bucket object limit.
 - `CONTRACT_MAKE_WORKER_LIMIT` — optional bounded contract Make-worker batch size; values from 1 through 50 are accepted and the default is `10`.

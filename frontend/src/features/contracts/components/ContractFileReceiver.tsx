@@ -130,7 +130,7 @@ export function ContractFileReceiver({
         {definition.label}
       </label>
       <p id={helpId} className="mt-1 text-xs text-slate-500">
-        Hasta 2 archivos — PDF, JPG, PNG
+        Opcional · Hasta {definition.maxFiles} archivos · PDF, JPG, PNG
       </p>
       <p className="mt-2 text-xs text-slate-400" role="status" aria-live="polite">
         {files.length > 0

@@ -68,18 +68,6 @@ function hasMeaningfulValue(value: unknown): boolean {
   return value !== undefined && value !== null;
 }
 
-function dniUploadsAreRequired(
-  environment: NodeJS.ProcessEnv,
-  entry: ContractEntryRecord,
-): boolean {
-  // Migrated entries always have the SPEC-16 human identifier. Treat that as
-  // the durable marker that the SPEC-17 policy is active; the explicit switch
-  // also supports staged rollouts and production enforces it unconditionally.
-  return environment.CONTRACT_DNI_UPLOADS_REQUIRED === 'true'
-    || environment.NODE_ENV === 'production'
-    || entry.direccion !== undefined && entry.direccion !== null;
-}
-
 function validateDniReference(
   raw: unknown,
   definition: ContractDniUploadDefinition,
@@ -278,11 +266,10 @@ function validateRepeatedSection(
       })));
     }
 
-    let imageCount = 0;
     for (const upload of section.uploads ?? []) {
       const rawUpload = item[upload.name];
       if (rawUpload === undefined || rawUpload === null) {
-        if (upload.required && dniUploadsAreRequired(environment, entry)) {
+        if (upload.required) {
           errors.push(issue(
             `${itemPath}.${upload.name}`,
             'required',
@@ -293,7 +280,6 @@ function validateRepeatedSection(
         }
         continue;
       }
-      imageCount += 1;
       const imageValidation = validateDniReference(rawUpload, upload, {
         entryId: entry.id,
         collection: repeatable.name,
@@ -303,18 +289,7 @@ function validateRepeatedSection(
       errors.push(...imageValidation.errors);
       if (imageValidation.value) validatedItem[upload.name] = imageValidation.value;
     }
-    if (imageCount === 1 && (section.uploads?.length ?? 0) === 2) {
-      errors.push(issue(
-        itemPath,
-        'required',
-        `${repeatable.itemLabel} DNI images must include both Frente DNI and Dorso DNI.`,
-      ));
-    }
-    if (imageCount > 2) {
-      errors.push(issue(itemPath, 'max', `${repeatable.itemLabel} accepts at most two DNI images.`));
-    }
 
-    let evidenceFileCount = 0;
     for (const subsection of section.subsections ?? []) {
       for (const receiver of subsection.fileReceivers ?? []) {
         const receiverPath = `${itemPath}.${receiver.name}`;
@@ -351,16 +326,8 @@ function validateRepeatedSection(
           errors.push(...fileValidation.errors);
           if (fileValidation.value) validatedFiles.push(fileValidation.value);
         });
-        evidenceFileCount += validatedFiles.length;
         validatedItem[receiver.name] = validatedFiles;
       }
-    }
-    if (fileReceiverNames.size > 0 && evidenceFileCount === 0) {
-      errors.push(issue(
-        `${itemPath}._files`,
-        'required',
-        'Subí al menos un archivo entre Recibo de sueldo y Garantía propietaria.',
-      ));
     }
 
     if (

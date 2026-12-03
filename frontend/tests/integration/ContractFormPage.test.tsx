@@ -529,7 +529,49 @@ describe('SPEC-14 guarantor evidence uploads', () => {
     ],
   };
 
-  it('blocks an empty evidence pair, uploads only on Guardar, and submits stable refs', async () => {
+  const dniFront = {
+    originalName: 'frente.jpg',
+    mimeType: 'image/jpeg',
+    sizeBytes: 1000,
+    storagePath: `contracts/${entry.entryId}/client/garantes/0/front-example.jpg`,
+    storageBucket: 'contract-dni',
+    publicPath: `contract-dni/contracts/${entry.entryId}/client/garantes/0/front-example.jpg`,
+    slot: 'front',
+  };
+
+  it.each([
+    ['without attachments', {}],
+    ['with a single DNI side', { guarantor_dni_front_image: dniFront }],
+  ])('saves a completed client form %s', async (_scenario, attachments) => {
+    vi.mocked(fetchContractRoleSchema).mockResolvedValue({
+      schemaId: 'rent-contract-v1',
+      contractType: 'rent-contract-v1',
+      role: 'client',
+      sections: [evidenceSection],
+      entry,
+      readOnly: false,
+      values: { garantes: [attachments] },
+    });
+
+    renderPage(`/contracts/${entry.entryId}/client?token=client-token`);
+    fireEvent.change(await screen.findByLabelText('Empresa'), {
+      target: { value: 'Empresa SA' },
+    });
+    expect(screen.getAllByText(/^Opcional/u)).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() => expect(submitContractRole).toHaveBeenCalledWith(
+      entry.entryId,
+      'client',
+      'client-token',
+      { garantes: [{ guarantor_company: 'Empresa SA', ...attachments }] },
+      undefined,
+    ));
+    expect(requestContractEvidenceUploadUrls).not.toHaveBeenCalled();
+    expect(uploadContractEvidenceFile).not.toHaveBeenCalled();
+  });
+
+  it('uploads selected evidence only on Guardar and submits stable refs', async () => {
     vi.mocked(fetchContractRoleSchema).mockResolvedValue({
       schemaId: 'rent-contract-v1',
       contractType: 'rent-contract-v1',
@@ -553,14 +595,6 @@ describe('SPEC-14 guarantor evidence uploads', () => {
     fireEvent.change(await screen.findByLabelText('Empresa'), {
       target: { value: 'Empresa SA' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-
-    expect(await screen.findByText(
-      'Adjuntá al menos un archivo en Recibo de sueldo o Garantía propietaria.',
-    )).toBeTruthy();
-    expect(submitContractRole).not.toHaveBeenCalled();
-    expect(requestContractEvidenceUploadUrls).not.toHaveBeenCalled();
-
     const file = new File(['recibo!'], 'recibo.pdf', { type: 'application/pdf' });
     fireEvent.change(screen.getByLabelText('Subir recibo de sueldo'), {
       target: { files: [file] },
@@ -569,23 +603,6 @@ describe('SPEC-14 guarantor evidence uploads', () => {
     expect(requestContractEvidenceUploadUrls).not.toHaveBeenCalled();
     expect(uploadContractEvidenceFile).not.toHaveBeenCalled();
     expect(submitContractRole).not.toHaveBeenCalled();
-    await waitFor(() => {
-      expect(screen.queryByText(
-        'Adjuntá al menos un archivo en Recibo de sueldo o Garantía propietaria.',
-      )).toBeNull();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar recibo.pdf' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    expect(await screen.findByText(
-      'Adjuntá al menos un archivo en Recibo de sueldo o Garantía propietaria.',
-    )).toBeTruthy();
-    expect(requestContractEvidenceUploadUrls).not.toHaveBeenCalled();
-    expect(submitContractRole).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByLabelText('Subir recibo de sueldo'), {
-      target: { files: [file] },
-    });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
 
     await waitFor(() => {
@@ -686,6 +703,89 @@ describe('SPEC-14 guarantor evidence uploads', () => {
     await waitFor(() => {
       expect(submitContractRole).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('identifies a failed attachment and retries without uploading completed files again', async () => {
+    vi.mocked(fetchContractRoleSchema).mockResolvedValue({
+      schemaId: 'rent-contract-v1',
+      contractType: 'rent-contract-v1',
+      role: 'client',
+      sections: [evidenceSection],
+      entry,
+      readOnly: false,
+      values: {},
+    });
+    const firstUpload = deferred<void>();
+    const firstReference = {
+      filename: 'recibo.jpg',
+      mimeType: 'image/jpeg',
+      size: 5,
+      storagePath: `${entry.entryId}/recibo.jpg`,
+      storageBucket: 'contract-evidence',
+    };
+    const secondReference = {
+      ...firstReference,
+      filename: 'garantia.pdf',
+      mimeType: 'application/pdf',
+      storagePath: `${entry.entryId}/garantia.pdf`,
+    };
+    const firstTarget = { ...firstReference, uploadUrl: 'https://storage.example.test/first' };
+    const secondTarget = { ...secondReference, uploadUrl: 'https://storage.example.test/second' };
+    const retryTarget = { ...secondReference, uploadUrl: 'https://storage.example.test/retry' };
+    vi.mocked(requestContractEvidenceUploadUrls)
+      .mockResolvedValueOnce([firstTarget, secondTarget])
+      .mockResolvedValueOnce([retryTarget]);
+    vi.mocked(uploadContractEvidenceFile)
+      .mockReturnValueOnce(firstUpload.promise)
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockResolvedValueOnce(undefined);
+    vi.mocked(submitContractRole).mockResolvedValue({
+      submissionId: '22222222-2222-4222-8222-222222222222',
+      entryId: entry.entryId,
+      status: 'open',
+      submittedAt: '2026-07-29T12:05:00.000Z',
+    });
+    const receipt = new File(['proof'], firstReference.filename, { type: firstReference.mimeType });
+    const guarantee = new File(['proof'], secondReference.filename, { type: secondReference.mimeType });
+
+    renderPage(`/contracts/${entry.entryId}/client?token=client-token`);
+    fireEvent.change(await screen.findByLabelText('Empresa'), {
+      target: { value: 'Empresa SA' },
+    });
+    fireEvent.change(screen.getByLabelText('Subir recibo de sueldo'), {
+      target: { files: [receipt] },
+    });
+    fireEvent.change(screen.getByLabelText('Subir garantía propietaria'), {
+      target: { files: [guarantee] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() => expect(uploadContractEvidenceFile).toHaveBeenCalledWith(receipt, firstTarget.uploadUrl));
+    expect(uploadContractEvidenceFile).toHaveBeenCalledTimes(1);
+    firstUpload.resolve(undefined);
+    expect(await screen.findByText('No se pudo subir «garantia.pdf». Volvé a intentar guardar.')).toBeTruthy();
+    expect(screen.getByLabelText('Subir garantía propietaria').getAttribute('aria-invalid')).toBe('true');
+    expect(submitContractRole).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(submitContractRole).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(requestContractEvidenceUploadUrls).mock.calls[1]?.[2]).toEqual([{
+      collection: 'garantes',
+      itemIndex: 0,
+      field: 'garantia_propietaria_files',
+      filename: secondReference.filename,
+      mimeType: secondReference.mimeType,
+      size: secondReference.size,
+    }]);
+    expect(uploadContractEvidenceFile).toHaveBeenCalledTimes(3);
+    expect(uploadContractEvidenceFile).toHaveBeenLastCalledWith(guarantee, retryTarget.uploadUrl);
+    expect(submitContractRole).toHaveBeenCalledWith(entry.entryId, 'client', 'client-token', {
+      garantes: [{
+        guarantor_company: 'Empresa SA',
+        recibo_sueldo_files: [firstReference],
+        garantia_propietaria_files: [secondReference],
+      }],
+    }, undefined);
   });
 
   it('keeps uploaded refs after a final-submit failure and retries without reuploading', async () => {
@@ -874,7 +974,7 @@ describe('SPEC-14 guarantor evidence uploads', () => {
     expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull();
   });
 
-  it('validates every guarantor independently and preserves opposite receiver indexes', async () => {
+  it('preserves file receiver indexes for multiple guarantors', async () => {
     vi.mocked(fetchContractRoleSchema).mockResolvedValue({
       schemaId: 'rent-contract-v1',
       contractType: 'rent-contract-v1',
@@ -924,12 +1024,6 @@ describe('SPEC-14 guarantor evidence uploads', () => {
     fireEvent.change(salaryInputs[0] as HTMLElement, {
       target: { files: [salaryFile] },
     });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    expect(await screen.findByText(
-      'Adjuntá al menos un archivo en Recibo de sueldo o Garantía propietaria.',
-    )).toBeTruthy();
-    expect(requestContractEvidenceUploadUrls).not.toHaveBeenCalled();
 
     fireEvent.change(propertyInputs[1] as HTMLElement, {
       target: { files: [propertyFile] },

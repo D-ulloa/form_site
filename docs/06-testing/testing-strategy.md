@@ -39,13 +39,13 @@ The property workflow retains lightweight validation helpers. Contract Generatio
 The backend suite runs with `cd backend && npm test`. It covers:
 
 - SPEC-10 role splitting (`Inquilino`/`Garantes` vs. `Testigos`/`Contrato`), HMAC token storage and verification, entry creation, both role submissions, combined completion, admin inspection, token regeneration, and archive lifecycle.
-- SPEC-11 repeatable `inquilinos`/`garantes` arrays, schema upload slots, client-token-authorized presigning, paired/private DNI reference enforcement, approval-field rejection, IPC/ICL validation, and UTC-safe server date recalculation including leap years and zero/absent update intervals.
+- SPEC-11 repeatable `inquilinos`/`garantes` arrays, optional DNI upload slots, client-token-authorized presigning, private DNI reference validation, approval-field rejection, IPC/ICL validation, and UTC-safe server date recalculation including leap years and zero/absent update intervals.
 - SPEC-12 Spanish-only hosted-form UI, `Propietario` presentation, compact contract-generation actions, hidden role-schema panels, guarantor subsection rendering, and per-guarantor salary-receipt/property-guarantee validation in both the browser and backend.
 - SPEC-13 `Contrato` subdivision metadata, manual-only entry creation, immutable submission-row reads, schema-defined user/client inspection order, every partial/empty state, and validated short-lived DNI viewing URLs.
-- SPEC-14 per-guarantor file-receiver metadata, exact evidence MIME and configurable size limits, client-token-authorized/rate-limited evidence presigning, strict path and live Storage-metadata verification, duplicate-reference rejection, typed verification outages, two-files-per-receiver and one-file-per-guarantor rules, and subsection-grouped administrator signed views without storage-location leakage.
+- SPEC-14 per-guarantor file-receiver metadata, optional evidence with up to two files per receiver, exact MIME and configurable size limits, client-token-authorized/rate-limited presigning, strict path and live Storage-metadata verification, duplicate-reference rejection, typed verification outages, and subsection-grouped administrator signed views without storage-location leakage.
 - SPEC-15 UI polish and downloadable attachment presentation.
 - SPEC-16 editable feedback, administrator corrections, and `Direccion` identification.
-- SPEC-17 stable `/contracts/admin/:entryId` links, `Direccion`-first presentation, Argentinian placeholders, and required Frontal/Dorso DNI validation including PDF acceptance.
+- SPEC-17 stable `/contracts/admin/:entryId` links, `Direccion`-first presentation, Argentinian placeholders, and PDF acceptance for DNI attachments.
 - SPEC-18 `IPC`/`ICL` selection, simplified upload guidance, and editable feedback recovery.
 - SPEC-19 email/password request validation, Google OAuth session exchange, signed and remembered session cookies, logout, Supabase administrator-principal boundaries, migration trigger markers, dedicated unnamed login/register screens, and removal of agent setup from the main entry.
 - The retained SPEC-09 compatibility boundary, including:

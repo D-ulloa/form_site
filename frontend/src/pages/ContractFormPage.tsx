@@ -18,7 +18,6 @@ import {
 import {
   buildContractDefaultValues,
   getContractFileReceivers,
-  getMissingContractEvidence,
   getMissingContractSubsections,
   isContractEvidenceFileReference,
   normalizeContractRoleFields,
@@ -179,6 +178,7 @@ function fieldsInSubsection(section: ContractSection, fieldNames: string[]) {
 interface PendingEvidenceUpload {
   itemIndex: number;
   receiverName: ContractFileReceiverDefinition['name'];
+  fileIndex: number;
   file: File;
 }
 
@@ -199,9 +199,9 @@ function collectPendingEvidenceUploads(
     getContractFileReceivers(guarantorSection).forEach((receiver) => {
       const files = itemValues[receiver.name];
       if (!Array.isArray(files)) return;
-      files.forEach((file) => {
+      files.forEach((file, fileIndex) => {
         if (typeof File !== 'undefined' && file instanceof File) {
-          pending.push({ itemIndex, receiverName: receiver.name, file });
+          pending.push({ itemIndex, receiverName: receiver.name, fileIndex, file });
         }
       });
     });
@@ -216,9 +216,9 @@ async function replaceFilesWithEvidenceReferences(
   entryId: string,
   token: string | null,
   userId?: string,
-): Promise<ContractFormValues> {
+): Promise<{ values: ContractFormValues; failedUpload?: PendingEvidenceUpload }> {
   const pending = collectPendingEvidenceUploads(schema, values);
-  if (pending.length === 0) return values;
+  if (pending.length === 0) return { values };
 
   const descriptors: ContractEvidenceUploadDescriptor[] = pending.map((upload) => ({
     collection: 'garantes',
@@ -238,36 +238,34 @@ async function replaceFilesWithEvidenceReferences(
     throw new Error('El servidor no devolvió todas las referencias de carga.');
   }
 
-  await Promise.all(pending.map((upload, index) => {
-    const target = presigned[index];
-    if (!target) throw new Error('Falta una referencia de carga.');
-    return uploadContractEvidenceFile(upload.file, target.uploadUrl);
-  }));
-
   const nextItems = (Array.isArray(values.garantes) ? values.garantes : []).map((item) =>
     typeof item === 'object' && item !== null
       ? { ...item as Record<string, unknown> }
       : {});
+  const nextValues = { ...values, garantes: nextItems };
 
-  pending.forEach((upload, index) => {
+  for (const [index, upload] of pending.entries()) {
     const target = presigned[index];
     const item = nextItems[upload.itemIndex];
-    if (!target || !item) throw new Error('No se pudo asociar el archivo cargado.');
-    const current = item[upload.receiverName];
-    const references = Array.isArray(current)
-      ? current.filter(isContractEvidenceFileReference)
-      : [];
-    references.push({
+    const files = item?.[upload.receiverName];
+    if (!target || !item || !Array.isArray(files)) throw new Error('Falta una referencia de carga.');
+    try {
+      await uploadContractEvidenceFile(upload.file, target.uploadUrl);
+    } catch {
+      return { values: nextValues, failedUpload: upload };
+    }
+    const nextFiles = [...files];
+    nextFiles[upload.fileIndex] = {
       filename: target.filename,
       mimeType: target.mimeType,
       size: target.size,
       storagePath: target.storagePath,
       storageBucket: target.storageBucket,
-    });
-    item[upload.receiverName] = references;
-  });
+    };
+    item[upload.receiverName] = nextFiles;
+  }
 
-  return { ...values, garantes: nextItems };
+  return { values: nextValues };
 }
 
 function ReadOnlyFieldList({
@@ -577,23 +575,7 @@ export function ContractFormPage() {
           `dni-${firstMissing.collection}-${firstMissing.itemIndex}-${firstMissing.uploadName.includes('back') ? 'back' : 'front'}`,
         )?.focus();
       }
-      setSubmitMessage('Completá las imágenes Frontal y Dorso del DNI antes de guardar.');
-      return;
-    }
-    const hasIncompleteDniPair = schema.sections.some((section) => {
-      if (!section.repeatable || (section.uploads?.length ?? 0) !== 2) return false;
-      const rawItems = values[section.repeatable.name];
-      if (!Array.isArray(rawItems)) return false;
-      return rawItems.some((item) => {
-        if (typeof item !== 'object' || item === null) return false;
-        const itemValues = item as Record<string, unknown>;
-        const uploadCount = (section.uploads ?? [])
-          .filter((upload) => itemValues[upload.name] !== undefined).length;
-        return uploadCount === 1;
-      });
-    });
-    if (hasIncompleteDniPair) {
-      setSubmitMessage('Cada DNI debe incluir Frente DNI y Dorso DNI.');
+      setSubmitMessage('Completá los adjuntos de DNI marcados antes de guardar.');
       return;
     }
     const missingSubsections = getMissingContractSubsections(schema, values);
@@ -619,32 +601,12 @@ export function ContractFormPage() {
       );
       return;
     }
-    const missingEvidence = getMissingContractEvidence(schema, values);
-    if (missingEvidence.length > 0) {
-      missingEvidence.forEach(({ collection, itemIndex }) => {
-        setError(`${collection}.${itemIndex}._files`, {
-          type: 'required',
-          message:
-            'Adjuntá al menos un archivo en Recibo de sueldo o Garantía propietaria.',
-        });
-      });
-      const firstMissing = missingEvidence[0];
-      if (firstMissing) {
-        document.getElementById(
-          `${firstMissing.collection}-${firstMissing.itemIndex}-recibo_sueldo_files`,
-        )?.focus();
-      }
-      setSubmitMessage(
-        'Cada garante debe adjuntar al menos un archivo en Recibo de sueldo o Garantía propietaria.',
-      );
-      return;
-    }
     setSubmitMessage(null);
     setReconciledMessage(null);
     setEvidenceUploading(true);
     let finalSubmitAttempted = false;
     try {
-      const uploadedValues = await replaceFilesWithEvidenceReferences(
+      const { values: uploadedValues, failedUpload } = await replaceFilesWithEvidenceReferences(
         schema,
         values,
         entryId,
@@ -656,6 +618,14 @@ export function ContractFormPage() {
           shouldDirty: true,
           shouldValidate: false,
         });
+      }
+      if (failedUpload) {
+        setError(`garantes.${failedUpload.itemIndex}.${failedUpload.receiverName}`, {
+          type: 'upload',
+          message: 'Si vuelve a fallar, eliminá el archivo de la lista y adjuntalo desde tu dispositivo.',
+        });
+        setSubmitMessage(`No se pudo subir «${failedUpload.file.name}». Volvé a intentar guardar.`);
+        return;
       }
       finalSubmitAttempted = true;
       await submission.mutateAsync(normalizeContractRoleFields(schema, uploadedValues));
@@ -688,7 +658,7 @@ export function ContractFormPage() {
             ? 'El servidor rechazó los datos del formulario. Revisalos e intentá guardar nuevamente.'
           : finalSubmitAttempted
             ? 'No se pudo confirmar el guardado. Verificamos el estado y podés intentar nuevamente.'
-            : 'No se pudieron subir los archivos. Intentá guardar nuevamente.',
+            : 'No se pudo iniciar la carga de los comprobantes. Intentá guardar nuevamente.',
       );
     } finally {
       setEvidenceUploading(false);

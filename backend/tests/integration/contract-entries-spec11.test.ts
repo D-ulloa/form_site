@@ -62,18 +62,6 @@ function requiredFields(fields: readonly ContractFieldDefinition[]): Record<stri
     .map((field) => [field.name, valueFor(field)]));
 }
 
-function evidenceReference() {
-  const storagePath = `contracts/${ENTRY_ID}/client/garantes/0/`
-    + 'recibo_sueldo_files/33333333-3333-4333-8333-333333333333-recibo.pdf';
-  return {
-    filename: 'recibo.pdf',
-    mimeType: 'application/pdf',
-    size: 1000,
-    storagePath,
-    storageBucket: 'contract-evidence',
-  };
-}
-
 function validClientFields(): Record<string, unknown> {
   const schema = getContractRoleSchema('rent-contract-v1', 'client');
   return Object.fromEntries(schema.sections.map((section) => [
@@ -81,10 +69,7 @@ function validClientFields(): Record<string, unknown> {
     [{
       ...requiredFields(section.fields),
       ...(section.repeatable?.name === 'garantes'
-        ? {
-            guarantor_company: 'Empresa de prueba',
-            recibo_sueldo_files: [evidenceReference()],
-          }
+        ? { guarantor_company: 'Empresa de prueba' }
         : {}),
     }],
   ]));
@@ -130,6 +115,7 @@ test('SPEC-11 role schema exposes repeatable client sections and revised contrac
     ['front', 'back'],
     ['front', 'back'],
   ]);
+  assert.ok(client.sections.every((section) => section.uploads?.every((upload) => !upload.required)));
 
   const contractFields = user.sections.find((section) => section.title === 'Contrato')?.fields ?? [];
   assert.equal(contractFields.some((field) => field.name === 'approve_contract'), false);
@@ -239,7 +225,7 @@ test('user submissions overwrite computed dates and reject approval or invalid A
   }
 });
 
-test('client validation accepts multiple records and only complete front/back image pairs', () => {
+test('client validation accepts multiple records with independently optional DNI sides', () => {
   const roleSchema = getContractRoleSchema('rent-contract-v1', 'client');
   const fields = validClientFields();
   const tenants = fields.inquilinos as Record<string, unknown>[];
@@ -254,16 +240,23 @@ test('client validation accepts multiple records and only complete front/back im
   }, ENVIRONMENT);
   assert.equal(validation.success, true);
 
-  const incompleteFields = validClientFields();
-  const incompleteTenants = incompleteFields.inquilinos as Record<string, unknown>[];
-  incompleteTenants[0] = {
-    ...incompleteTenants[0],
-    tenant_dni_front_image: imageReference('inquilinos', 'front'),
-  };
-  const incomplete = validateContractRoleSubmissionFields({
-    entry: entry(), role: 'client', roleSchema, fields: incompleteFields,
+  const oneSideFields = validClientFields();
+  const front = imageReference('inquilinos', 'front');
+  const back = imageReference('garantes', 'back');
+  (oneSideFields.inquilinos as Record<string, unknown>[])[0]!.tenant_dni_front_image = front;
+  (oneSideFields.garantes as Record<string, unknown>[])[0]!.guarantor_dni_back_image = back;
+  const oneSide = validateContractRoleSubmissionFields({
+    entry: entry(), role: 'client', roleSchema, fields: oneSideFields,
   }, ENVIRONMENT);
-  assert.equal(incomplete.success, false);
+  assert.equal(oneSide.success, true);
+  assert.deepEqual(oneSide.fields, {
+    ...oneSideFields,
+    garantes: [{
+      ...(oneSideFields.garantes as Record<string, unknown>[])[0],
+      recibo_sueldo_files: [],
+      garantia_propietaria_files: [],
+    }],
+  });
 
   const wrongTypeFields = validClientFields();
   const wrongTypeTenants = wrongTypeFields.inquilinos as Record<string, unknown>[];
@@ -300,6 +293,46 @@ test('client validation accepts multiple records and only complete front/back im
     entry: entry(), role: 'client', roleSchema, fields: wrongEntryFields,
   }, ENVIRONMENT);
   assert.equal(wrongEntry.success, false);
+});
+
+test('the production client submit route saves a migrated contract with no attachments', async () => {
+  const currentEntry = { ...entry(), direccion: 'Dirección de prueba' };
+  const repository: ContractEntryRepository = {
+    async findEntry(id) { return id === ENTRY_ID ? currentEntry : null; },
+    async createEntry() { throw new Error('not used'); },
+    async listEntries() { return []; },
+    async listSubmissions() { return []; },
+    async saveRoleSubmission(input) {
+      assert.deepEqual(input.fields, {
+        ...fields,
+        garantes: [{
+          ...(fields.garantes as Record<string, unknown>[])[0],
+          recibo_sueldo_files: [],
+          garantia_propietaria_files: [],
+        }],
+      });
+      return { ...currentEntry, clientFilled: true, clientSubmission: input.fields };
+    },
+    async archiveEntry() { throw new Error('not used'); },
+    async replaceTokenHash() { throw new Error('not used'); },
+  };
+  const fields = validClientFields();
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json());
+  app.use('/api/contracts', createContractEntriesRouter({
+    environment: { ...ENVIRONMENT, NODE_ENV: 'production', CONTRACT_DNI_UPLOADS_REQUIRED: 'true' },
+    repository,
+    verifyEvidenceReferences: async () => { throw new Error('Unexpected storage verification'); },
+  }));
+
+  const response = await request(app)
+    .post(`/api/contracts/${ENTRY_ID}/submit`)
+    .set('X-Forwarded-Proto', 'https')
+    .query({ role: 'client', token: TOKEN })
+    .send({ fields });
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.equal(response.body.entryId, ENTRY_ID);
 });
 
 test('DNI presign route requires the matching client token and forwards validated descriptors', async () => {

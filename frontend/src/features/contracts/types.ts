@@ -369,39 +369,6 @@ export function getMissingContractSubsections(
   return missing;
 }
 
-export interface MissingContractEvidence {
-  collection: 'garantes';
-  itemIndex: number;
-}
-
-export function getMissingContractEvidence(
-  schema: ContractSchemaSections,
-  values: ContractFormValues,
-): MissingContractEvidence[] {
-  const missing: MissingContractEvidence[] = [];
-
-  for (const section of schema.sections) {
-    if (section.repeatable?.name !== 'garantes') continue;
-    const receivers = getContractFileReceivers(section);
-    if (receivers.length === 0) continue;
-    const rawItems = values.garantes;
-    const items = Array.isArray(rawItems) ? rawItems : [];
-
-    items.forEach((item, itemIndex) => {
-      const itemValues = typeof item === 'object' && item !== null
-        ? item as Record<string, unknown>
-        : {};
-      const totalFiles = receivers.reduce((total, receiver) => {
-        const files = itemValues[receiver.name];
-        return total + (Array.isArray(files) ? files.length : 0);
-      }, 0);
-      if (totalFiles === 0) missing.push({ collection: 'garantes', itemIndex });
-    });
-  }
-
-  return missing;
-}
-
 export type ContractRole = 'user' | 'client';
 export type ContractEntryStatus = 'open' | 'complete' | 'archived' | 'generar_contrato';
 
